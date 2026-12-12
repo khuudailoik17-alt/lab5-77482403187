@@ -49,7 +49,6 @@ n_gui = n_gui + 1;
         if (k > 0) #1;
     endtask
 
-    // ---------- Backpressure ----------
 // ---------- Backpressure ----------
     int unsigned r_bp;
     always @(posedge clk) begin
@@ -64,9 +63,59 @@ n_gui = n_gui + 1;
     // ---------- Scoreboard, kiem tra giao thuc, do phu ----------
     logic [2*W-1:0] exp_q [0:MAXQ-1];   // hang doi vong: ket qua mong doi
     int             wr = 0, rd = 0;     // vi tri ghi, vi tri doc
+logic           prev_resp_valid, prev_resp_ready;
+logic [2*W-1:0] prev_p;
+logic           prev_req_valid, prev_req_ready;
+logic [W-1:0]   prev_a, prev_b;
+always @(posedge clk) begin
+        if (rst) begin
+            prev_resp_valid <= 1'b0;
+            prev_resp_ready <= 1'b0;
+            prev_req_valid  <= 1'b0;
+            prev_req_ready  <= 1'b0;
+        end else begin
+            // --- Kiem tra giao thuc A1-A4 ---
+            if (req_ready && resp_valid) begin
+                errors = errors + 1;
+                if (errors <= 10) $display("LOI A1 t=%0t: req_ready=1 va resp_valid=1 cung luc", $time);
+            end
 
-    always @(posedge clk) begin
-    if (!rst) begin
+            if (prev_resp_valid && !prev_resp_ready) begin
+                if (!resp_valid || (p !== prev_p)) begin
+                    errors = errors + 1;
+                    if (errors <= 10) $display("LOI A2 t=%0t: mat resp_valid hoac doi p khi chua lay ket qua", $time);
+                end
+            end
+
+            if (resp_valid) begin
+                if (rd == wr) begin
+                    errors = errors + 1;
+                    if (errors <= 10) $display("LOI A3 t=%0t: resp_valid=1 khi khong co yeu cau", $time);
+                end
+                if (^p === 1'bx) begin
+                    errors = errors + 1;
+                    if (errors <= 10) $display("LOI A3 t=%0t: p chua bit X khi resp_valid=1", $time);
+                end
+            end
+
+            if (prev_req_valid && !prev_req_ready) begin
+                if (!req_valid || (a !== prev_a) || (b !== prev_b)) begin
+                    errors = errors + 1;
+                    if (errors <= 10) $display("LOI A4 t=%0t: ben gui doi req_valid/a/b khi req_ready=0", $time);
+                end
+            end
+
+            // (Giu nguyen toan bo phan // nhan ket qua va // nhan yeu cau dang co o day)
+            // ...
+
+            // Cap nhat gia tri chu ky truoc (dat ngay truoc dau 'end' cua nhanh else)
+            prev_resp_valid <= resp_valid;
+            prev_resp_ready <= resp_ready;
+            prev_p          <= p;
+            prev_req_valid  <= req_valid;
+            prev_req_ready  <= req_ready;
+            prev_a          <= a;
+            prev_b          <= b;
         // nhan ket qua
         if (resp_valid && resp_ready) begin
             if (rd == wr) begin
