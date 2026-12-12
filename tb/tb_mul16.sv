@@ -67,8 +67,21 @@ logic           prev_resp_valid, prev_resp_ready;
 logic [2*W-1:0] prev_p;
 logic           prev_req_valid, prev_req_ready;
 logic [W-1:0]   prev_a, prev_b;
+int cov_backpressure = 0;
+int cov_stall_req    = 0;
+int cov_zero_op      = 0;
+int cov_max_op       = 0;
+int cov_back2back    = 0;
 always @(posedge clk) begin
         if (rst) begin
+		// --- Do do phu (Buoc 5) ---
+if (resp_valid && !resp_ready) cov_backpressure = cov_backpressure + 1;
+if (req_valid && !req_ready)   cov_stall_req    = cov_stall_req + 1;
+if (req_valid && req_ready) begin
+    if (a == '0 || b == '0)    cov_zero_op      = cov_zero_op + 1;
+    if (a == '1 || b == '1)    cov_max_op       = cov_max_op + 1;
+    if (prev_resp_valid && prev_resp_ready) cov_back2back = cov_back2back + 1;
+end
             prev_resp_valid <= 1'b0;
             prev_resp_ready <= 1'b0;
             prev_req_valid  <= 1'b0;
@@ -107,7 +120,14 @@ always @(posedge clk) begin
 
             // (Giu nguyen toan bo phan // nhan ket qua va // nhan yeu cau dang co o day)
             // ...
-
+// --- Do do phu (Buoc 5) ---
+        if (resp_valid && !resp_ready) cov_backpressure = cov_backpressure + 1;
+        if (req_valid && !req_ready)   cov_stall_req    = cov_stall_req + 1;
+        if (req_valid && req_ready) begin
+            if (a == '0 || b == '0)    cov_zero_op      = cov_zero_op + 1;
+            if (a == '1 || b == '1)    cov_max_op       = cov_max_op + 1;
+            if (prev_resp_valid && prev_resp_ready) cov_back2back = cov_back2back + 1;
+        end
             // Cap nhat gia tri chu ky truoc (dat ngay truoc dau 'end' cua nhanh else)
             prev_resp_valid <= resp_valid;
             prev_resp_ready <= resp_ready;
@@ -161,8 +181,8 @@ end
         gui(16'd0,     16'hFFFF);
         repeat (N) begin
             r = $urandom;
-            if (r[1:0] == 2'b00) nghi(r[3:2]);   // 1/4 so lan nghi 0..3 chu ky
-            r = $urandom;
+            if (r[1:0] == 2'b00) nghi(int'(r[3:2]));
+	    r = $urandom;
             gui(r[15:0], r[31:16]);
         end
 
@@ -174,7 +194,12 @@ end
         end
 
         // TODO (buoc 5): in do phu va bao loi neu thieu
-
+$display("COVERAGE: backpressure=%0d, stall_req=%0d, zero_op=%0d, max_op=%0d, back2back=%0d",
+         cov_backpressure, cov_stall_req, cov_zero_op, cov_max_op, cov_back2back);
+if (cov_backpressure == 0 || cov_stall_req == 0 || cov_zero_op == 0 || cov_max_op == 0) begin
+    errors = errors + 1;
+    $display("LOI COVERAGE: chua phu du cac tinh huong bat buoc");
+end
         if (n_gui != N + 8) begin
             errors = errors + 1;
             $display("LOI: driver moi gui %0d/%0d yeu cau", n_gui, N + 8);
